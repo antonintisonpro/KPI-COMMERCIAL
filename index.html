@@ -392,11 +392,15 @@ function parse(raw) {
     }
     const base = finAffaires(rows) - 23; // décalage du bloc « Suivi objectifs » (0 avec 20 lignes, 10 avec 30)
     const g = (row, col) => num((rows[row + base - 1] || [])[col]);
+    // Tableau « Prévisions du mois » : repéré par son en-tête « Prév. (80 à 99 %) », où qu'il soit
+    let ph = 22 + base, pc = 9;
+    for (let k = finAffaires(rows) - 1; k < rows.length; k++) { const c = (rows[k] || []).findIndex((x) => /^prév\./i.test(String(x || '').trim())); if (c >= 0) { ph = k; pc = c; break; } }
+    const pv = (i, j) => num((rows[ph + 1 + i] || [])[pc + j]);
     mois_detail.push({
       mois, mt_signe: g(24,4), prime_bdc: g(24,5), prime_new: g(24,6),
-      prev_mt: g(24,9), pot_mt: g(24,10), prev_achat: g(25,9), pot_achat: g(25,10),
-      prev_points: g(26,9), pot_points: g(26,10), prev_challenge: g(27,9), pot_challenge: g(27,10),
-      prev_commission: g(28,9), pot_commission: g(28,10), prev_nb: g(29,9), pot_nb: g(29,10),
+      prev_mt: pv(0,0), pot_mt: pv(0,1), prev_achat: pv(1,0), pot_achat: pv(1,1),
+      prev_points: pv(2,0), pot_points: pv(2,1), prev_challenge: pv(3,0), pot_challenge: pv(3,1),
+      prev_commission: pv(4,0), pot_commission: pv(4,1), prev_nb: pv(5,0), pot_nb: pv(5,1),
       prime_mrm: g(40,1)
     });
   });
