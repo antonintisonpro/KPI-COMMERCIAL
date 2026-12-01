@@ -396,8 +396,16 @@ function parse(raw) {
     let ph = 22 + base, pc = 9;
     for (let k = finAffaires(rows) - 1; k < rows.length; k++) { const c = (rows[k] || []).findIndex((x) => /^prév\./i.test(String(x || '').trim())); if (c >= 0) { ph = k; pc = c; break; } }
     const pv = (i, j) => num((rows[ph + 1 + i] || [])[pc + j]);
+    // Primes BDC / new métier : valeur à droite de l'intitulé (ou en dessous, ancienne mise en page)
+    const lab = (re, def) => {
+      for (let k = finAffaires(rows) - 1; k < rows.length; k++) {
+        const r = rows[k] || [], c = r.findIndex((x) => re.test(String(x || '').trim()));
+        if (c >= 0) return typeof r[c + 1] === 'number' ? r[c + 1] : num((rows[k + 1] || [])[c]);
+      }
+      return def;
+    };
     mois_detail.push({
-      mois, mt_signe: g(24,4), prime_bdc: g(24,5), prime_new: g(24,6),
+      mois, mt_signe: g(24,4), prime_bdc: lab(/^prime bdc/i, g(24,5)), prime_new: lab(/^prime new/i, g(24,6)),
       prev_mt: pv(0,0), pot_mt: pv(0,1), prev_achat: pv(1,0), pot_achat: pv(1,1),
       prev_points: pv(2,0), pot_points: pv(2,1), prev_challenge: pv(3,0), pot_challenge: pv(3,1),
       prev_commission: pv(4,0), pot_commission: pv(4,1), prev_nb: pv(5,0), pot_nb: pv(5,1),
