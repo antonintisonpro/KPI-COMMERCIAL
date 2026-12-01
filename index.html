@@ -341,6 +341,8 @@ const fP = new Intl.NumberFormat('fr-FR',{style:'percent',maximumFractionDigits:
 const num = (x) => (typeof x === 'number' && isFinite(x) ? x : 0);
 const txt = (x) => (x == null ? '' : String(x).replace(/ /g,' ').trim());
 const r2 = (x) => Math.round((+x || 0) * 100) / 100;
+// Ligne (1-based) du titre « SUIVI OBJECTIFS » : les affaires sont au-dessus (lignes 2 à n-2)
+const finAffaires = (rows) => { const i = (rows || []).findIndex((r, k) => k > 0 && String((r || [])[0] || '').trim().toUpperCase().startsWith('SUIVI')); return i > 0 ? i + 1 : 23; };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,(c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tone = (p) => (p >= 1 ? 'ok' : p >= 0.8 ? 'warn' : 'bad');
 const $ = (id) => document.getElementById(id);
@@ -388,7 +390,8 @@ function parse(raw) {
         quantite: r[17], challenge: r[18], commentaire: txt(r[20]), perdue: txt(r[24]), row: r, ligne: i + 1, mrm_choix: txt(r[21]), delta: r[22], mrm_base: r[23]
       });
     }
-    const g = (row, col) => num((rows[row - 1] || [])[col]);
+    const base = finAffaires(rows) - 23; // décalage du bloc « Suivi objectifs » (0 avec 20 lignes, 10 avec 30)
+    const g = (row, col) => num((rows[row + base - 1] || [])[col]);
     mois_detail.push({
       mois, mt_signe: g(24,4), prime_bdc: g(24,5), prime_new: g(24,6),
       prev_mt: g(24,9), pot_mt: g(24,10), prev_achat: g(25,9), pot_achat: g(25,10),
@@ -1497,7 +1500,7 @@ async function decalerSaisie() {
   const dest = sel.value;
   if (!confirm(`Décaler « ${a.client} » de ${a.mois.toLowerCase()} en ${dest.toLowerCase()} ?`)) return;
   const raw = (RAW.mois || {})[dest] || [];
-  const deja = raw.slice(1, 21).some((r) => (txt(a.projet) && txt(r[3]) === txt(a.projet)) || (!txt(a.projet) && cle(r[0]) === cle(a.client)));
+  const deja = raw.slice(1, finAffaires(raw) - 1).some((r) => (txt(a.projet) && txt(r[3]) === txt(a.projet)) || (!txt(a.projet) && cle(r[0]) === cle(a.client)));
   toast('Enregistrement…');
   try {
     if (!deja) {
@@ -1729,7 +1732,7 @@ async function validerCloture(m) {
   if (!choix.length) { toast('Choisis au moins une action', true); return; }
   const suiv = moisSuivant(m);
   const raw = (RAW.mois || {})[suiv] || [];
-  const deja = (a) => raw.slice(1, 21).some((r) => (txt(a.projet) && txt(r[3]) === txt(a.projet)) || (!txt(a.projet) && cle(r[0]) === cle(a.client)));
+  const deja = (a) => raw.slice(1, finAffaires(raw) - 1).some((r) => (txt(a.projet) && txt(r[3]) === txt(a.projet)) || (!txt(a.projet) && cle(r[0]) === cle(a.client)));
   let ok = 0;
   toast('Enregistrement…');
   try {
