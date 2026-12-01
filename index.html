@@ -829,7 +829,7 @@ function renderResumeOld() {
   const tc = curTri(), rel = ORDRE_T.indexOf(S.triSel) - ORDRE_T.indexOf(TRI[nowMois]);
   const bes = besoins(tc, S.mois === nowMois && TRI[S.mois] === S.triSel ? md : {}, rel < 0);
   const titreMois = (S.mois === nowMois ? 'Ce mois-ci · ' : 'Mois : ') + mr.mois;
-  el.innerHTML = `${clotureCard()}
+  el.innerHTML = `
     <div class="card hero soft" style="--a:var(--c-mte)">
       <div class="row" style="align-items:center"><span class="lab" style="font-weight:600;color:var(--ink)">${esc(titreMois)}</span><button class="link" style="margin:0" data-goto="prev">Détail →</button></div>
       <div class="mini" style="margin-top:12px">
