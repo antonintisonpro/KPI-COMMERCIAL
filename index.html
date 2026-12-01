@@ -1031,7 +1031,7 @@ function prevCard(label, a, kp, kpot, f) {
 }
 function affItem(a, right, val) {
   const signe = num(a.signature) >= 1;
-  const st = signe ? (a.administre ? 'ok-t' : 'warn-t') : a.statut === 'Gagné' ? 'ok-t' : a.statut === 'Perdu' ? 'bad-t' : 'warn-t';
+  const st = signe ? (a.administre ? 'ok-t' : 'warn-t') : a.statut === 'Gagné' ? 'ok-t' : (a.statut === 'Perdu' || a.statut === 'Sans suite') ? 'bad-t' : 'warn-t';
   const lab = signe ? (a.administre ? 'Administré' : 'À administrer') : a.statut;
   return `<div class="it" data-id="${esc(a.id)}" role="button" tabindex="0">
     <div class="it-c">${esc(a.client)}</div><div class="it-v">${val || fE.format(a.mte)}</div>
@@ -1121,7 +1121,7 @@ function transfo() {
   let s = 0, p = 0, e = 0;
   D.affaires.forEach((a) => {
     const f = famille(a.metier), r = fam.get(f) || {f, s: 0, p: 0, e: 0};
-    if (a.statut === 'Gagné') { r.s++; s++; } else if (a.statut === 'Perdu') { r.p++; p++; } else if (a.statut === 'En cours') { r.e++; e++; }
+    if (a.statut === 'Gagné') { r.s++; s++; } else if (a.statut === 'Perdu' || a.statut === 'Sans suite') { r.p++; p++; } else if (a.statut === 'En cours') { r.e++; e++; }
     fam.set(f, r);
   });
   return {s, p, e, fam: [...fam.values()].filter((r) => r.s + r.p).sort((a, b) => b.s + b.p - (a.s + a.p))};
@@ -1274,7 +1274,7 @@ function renderAffaires() {
       <input class="search" type="search" placeholder="Filtrer : client ou n° de projet" value="${esc(S.q)}" data-search autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Rechercher">
       <div class="filters">
         <select data-sel="aMois" aria-label="Mois">${opt('', 'Tous les mois', S.aMois)}${ORDRE_T.map((t) => opt(t, t + ' (trimestre)', S.aMois)).join('')}${mois.map((m) => opt(m, m, S.aMois)).join('')}</select>
-        <select data-sel="aStatut" aria-label="Statut">${opt('', 'Tous statuts', S.aStatut)}${['Gagné','En cours','Perdu'].map((m) => opt(m, m, S.aStatut)).join('')}</select>
+        <select data-sel="aStatut" aria-label="Statut">${opt('', 'Tous statuts', S.aStatut)}${['Gagné','En cours','Sans suite','Perdu'].map((m) => opt(m, m, S.aStatut)).join('')}</select>
         <select data-sel="aMin" aria-label="MTE minimum">${[[0,'Toutes MTE'],[1000,'MTE ≥ 1 000 €'],[2500,'MTE ≥ 2 500 €'],[5000,'MTE ≥ 5 000 €'],[10000,'MTE ≥ 10 000 €'],[20000,'MTE ≥ 20 000 €']].map(([v, t]) => opt(v, t, S.aMin)).join('')}</select>
         <select data-sel="aFam" aria-label="Métier">${opt('', 'Tous métiers', S.aFam)}${['Print','IT','Telco','Démat','Audiovisuel'].map((f) => opt(f, f, S.aFam)).join('')}</select>
         <select data-sel="aAdmin" aria-label="Administration">${opt('', 'Administration', S.aAdmin)}${opt('non', 'Signés à administrer', S.aAdmin)}${opt('oui', 'Signés administrés', S.aAdmin)}</select>
@@ -1658,7 +1658,7 @@ function renderGSearch() {
 function openClient(key) {
   const l = D.affaires.filter((a) => cle(a.client) === key).sort((a, b) => MOIS.indexOf(a.mois) - MOIS.indexOf(b.mois));
   if (!l.length) return;
-  const g = l.filter((a) => num(a.signature) >= 1), ec = l.filter((a) => a.statut === 'En cours'), pe = l.filter((a) => a.statut === 'Perdu');
+  const g = l.filter((a) => num(a.signature) >= 1), ec = l.filter((a) => a.statut === 'En cours'), pe = l.filter((a) => a.statut === 'Perdu' || a.statut === 'Sans suite');
   const nom = (g[0] || l[0]).client;
   const sum = (x, k) => x.reduce((s2, a) => s2 + num(a[k]), 0);
   const fams = [...new Set(l.map((a) => famille(a.metier)))];
@@ -1692,7 +1692,7 @@ function openClient(key) {
 const DECALE = /décalé en /i;
 const moisSuivant = (m) => MOIS[MOIS.indexOf(m) + 1] || '';
 function aCloturer(m) {
-  return D.affaires.filter((a) => a.mois === m && num(a.signature) < 1 && a.statut !== 'Perdu' && txt(a.perdue).toLowerCase() !== 'oui' && !DECALE.test(a.commentaire));
+  return D.affaires.filter((a) => a.mois === m && num(a.signature) < 1 && a.statut !== 'Perdu' && a.statut !== 'Sans suite' && txt(a.perdue).toLowerCase() !== 'oui' && !DECALE.test(a.commentaire));
 }
 function moisACloturer() {
   const j = new Date().getDate(), fin = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
