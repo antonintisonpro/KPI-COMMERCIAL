@@ -1192,6 +1192,81 @@ function drawVariable() {
   const r = rows[S.vSel];
   $('variable-info').innerHTML = r ? `<b>${esc(r.mois)}</b> : commissions ${fE.format(r.com)} + primes ${fE.format(r.pr)} = <b>${fE.format(r.com + r.pr)}</b>` : 'Touche un mois pour le détail. Primes du trimestre comptées sur son dernier mois.';
 }
+/* ---------- Contrôle de paie : attendu brut vs reçu ---------- */
+// Commissions, prime BDC et prime nouveau métier du mois M → paie de fin M+1. Primes trimestrielles → PAIE_T.
+const LS_PAIE = 'kpi_paie';
+function paieLoad() { try { return JSON.parse(localStorage.getItem(LS_PAIE)) || {}; } catch (e) { return {}; } }
+function paieSave(all) { try { localStorage.setItem(LS_PAIE, JSON.stringify(all)); } catch (e) {} }
+function paieRecu(m) { const all = paieLoad(); return ((all[D.exo || 'exo'] || {})[m]) || {}; }
+function paieAttendu(m) {
+  const i = MOIS.indexOf(m);
+  if (i < 1) return [];
+  const src = MOIS[i - 1], md = D.mois_detail.find((x) => x.mois === src) || {};
+  const lignes = [
+    {k: 'com', l: `Commissions ${src.toLowerCase()}`, v: D.affaires.filter((a) => a.mois === src && num(a.signature) >= 1).reduce((s, a) => s + a.commission, 0)},
+    {k: 'bdc', l: `Prime BDC ${src.toLowerCase()}`, v: num(md.prime_bdc)},
+    {k: 'new', l: `Prime nouveau métier ${src.toLowerCase()}`, v: num(md.prime_new)}
+  ];
+  const q = ORDRE_T.find((x) => PAIE_T[x] === m);
+  if (q) {
+    const t = D.trim.find((x) => x.trimestre === q) || {};
+    [['mte', 'Prime MTE', t.prime_mt], ['achat', 'Prime achat', t.prime_achat], ['points', 'Prime points', t.prime_points], ['mrm', 'Prime MRM', t.prime_mrm]]
+      .forEach(([k, l, v]) => lignes.push({k, l: `${l} ${q}`, v: num(v)}));
+  }
+  return lignes.map((x) => ({...x, v: r2(x.v)}));
+}
+const parseEur = (v) => { const t = String(v == null ? '' : v).replace(/\s|€/g, '').replace(',', '.'); return t === '' || isNaN(+t) ? null : +t; };
+function paieBilan(m) {
+  const att = paieAttendu(m), rec = paieRecu(m);
+  const saisies = att.filter((x) => rec[x.k] != null);
+  const attendu = r2(att.reduce((s, x) => s + x.v, 0));
+  if (!saisies.length) return {attendu, saisi: false};
+  const recu = r2(att.reduce((s, x) => s + (rec[x.k] != null ? rec[x.k] : 0), 0));
+  const ecart = r2(saisies.reduce((s, x) => s + rec[x.k] - x.v, 0));
+  return {attendu, recu, ecart, saisi: true, complet: saisies.length === att.length};
+}
+const ecartHtml = (e) => Math.abs(e) < 1 ? `<span class="up">✓ OK</span>` : `<b style="color:${e < 0 ? 'var(--bad)' : 'var(--warn-t)'}">${e > 0 ? '+' : '−'}${fE.format(Math.abs(e))}</b>`;
+function paieMoisListe() { const n = MOIS.indexOf(nowMois); return MOIS.slice(1, Math.max(1, n + 1)).reverse(); }
+function paieCard() {
+  const l = paieMoisListe();
+  if (!l.length) return '';
+  return `<div class="card">
+    <h2 class="h2">Contrôle de paie</h2>
+    <p class="note" style="margin:4px 0 4px">Ce que tu dois toucher en brut sur chaque paie. Touche un mois pour saisir ta fiche de paie et voir l'écart.</p>
+    ${l.map((m) => { const b = paieBilan(m); return lrow(`data-paie="${esc(m)}"`, `<b>Paie fin ${esc(m.toLowerCase())}</b><br><small style="color:var(--ink3)">Attendu ${fE.format(b.attendu)}${b.saisi ? ` · reçu ${fE.format(b.recu)}${b.complet ? '' : ' (partiel)'}` : ' · à saisir'}</small>`, b.saisi ? ecartHtml(b.ecart) : ''); }).join('')}
+  </div>`;
+}
+function openPaie(m) {
+  const att = paieAttendu(m), rec = paieRecu(m);
+  const body = `<div style="margin-top:6px">${att.map((x) => `<div style="padding:12px 0;border-top:1px solid var(--line)">
+      <div class="row"><span>${esc(x.l)}</span><span class="meta" style="display:inline">attendu <b style="color:var(--ink)">${fE.format(x.v)}</b></span></div>
+      <div class="row" style="align-items:center;margin-top:6px"><input style="width:150px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:16px;background:var(--bg);color:var(--ink)" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="Reçu (€)" data-paie-in="${esc(x.k)}" data-paie-m="${esc(m)}" value="${rec[x.k] != null ? String(rec[x.k]).replace('.', ',') : ''}" aria-label="Reçu : ${esc(x.l)}"><span data-paie-e="${esc(x.k)}">${rec[x.k] != null ? ecartHtml(rec[x.k] - x.v) : ''}</span></div>
+    </div>`).join('')}
+    <div class="row tot" style="padding-top:12px;border-top:2px solid var(--line)"><span>Écart total</span><span id="paie-tot"></span></div>
+    <p class="note">Montants bruts. L'attendu vient de ton Google Sheet : si une ligne est fausse, c'est la formule du Sheet qu'il faut corriger. Tes saisies restent sur ce téléphone.</p></div>`;
+  openSheet(`<h2 style="margin:0">Paie fin ${esc(m.toLowerCase())}</h2><div class="meta">Attendu brut ${fE.format(att.reduce((s, x) => s + x.v, 0))}</div>`, body, 'Contrôle de paie ' + m);
+  paieTot(m);
+}
+function paieTot(m) {
+  const el = $('paie-tot'); if (!el) return;
+  const b = paieBilan(m);
+  el.innerHTML = b.saisi ? ecartHtml(b.ecart) + (b.complet ? '' : ' <small style="color:var(--ink3)">(partiel)</small>') : '<small style="color:var(--ink3)">à saisir</small>';
+}
+document.addEventListener('input', (ev) => {
+  const t = ev.target.closest && ev.target.closest('[data-paie-in]');
+  if (!t) return;
+  const m = t.dataset.paieM, k = t.dataset.paieIn, v = parseEur(t.value);
+  const all = paieLoad(), ex = D.exo || 'exo';
+  all[ex] = all[ex] || {}; all[ex][m] = all[ex][m] || {};
+  if (v == null) delete all[ex][m][k]; else all[ex][m][k] = v;
+  paieSave(all);
+  const x = paieAttendu(m).find((y) => y.k === k), e = document.querySelector(`[data-paie-e="${k}"]`);
+  if (e) e.innerHTML = v == null || !x ? '' : ecartHtml(v - x.v);
+  paieTot(m);
+  renderPrimes();
+});
+document.addEventListener('click', (ev) => { const p = ev.target.closest && ev.target.closest('[data-paie]'); if (p) openPaie(p.dataset.paie); });
+
 function renderPrimes() {
   const el = $('p-primes');
   const comTot = D.affaires.filter((a) => num(a.signature) >= 1).reduce((s, a) => s + a.commission, 0);
@@ -1213,6 +1288,7 @@ function renderPrimes() {
       <p class="note" style="margin:4px 0 8px">Primes MTE, achat, points et MRM, payées sur le salaire de fin du mois qui suit le trimestre.</p>
       <div class="plist">${ORDRE_T.map((id) => { const t = D.trim.find((x) => x.trimestre === id) || {}, st = paieStatut(id); return `<div class="row"><span><b>${id}</b> <span class="meta" style="display:inline">· ${PER_T[id]}</span><br><small style="color:${st === 'payee' ? 'var(--ok-t)' : st === 'ce-mois' ? 'var(--warn-t)' : 'var(--ink3)'}">${st === 'payee' ? '✓ Payée' : st === 'ce-mois' ? 'Payée ce mois-ci' : 'À venir'} · fin ${PAIE_T[id].toLowerCase()}${id === 'T4' ? ' (exercice suivant)' : ''}</small></span><b>${fE.format(t.primes || 0)}</b></div>`; }).join('')}</div>
     </div>
+    ${paieCard()}
     <div class="card">
       <h2 class="h2">Variable par mois</h2>
       <div class="chart" id="chart-variable"></div>
