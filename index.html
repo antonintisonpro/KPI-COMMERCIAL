@@ -1193,7 +1193,7 @@ function drawVariable() {
   $('variable-info').innerHTML = r ? `<b>${esc(r.mois)}</b> : commissions ${fE.format(r.com)} + primes ${fE.format(r.pr)} = <b>${fE.format(r.com + r.pr)}</b>` : 'Touche un mois pour le détail. Primes du trimestre comptées sur son dernier mois.';
 }
 /* ---------- Contrôle de paie : attendu brut vs reçu ---------- */
-// Commissions, prime BDC et prime nouveau métier du mois M → paie de fin M+1. Primes trimestrielles → PAIE_T.
+// Commissions et prime BDC du mois M → paie de fin M+1. Primes trimestrielles et prime nouveau métier → PAIE_T.
 const LS_PAIE = 'kpi_paie';
 function paieLoad() { try { return JSON.parse(localStorage.getItem(LS_PAIE)) || {}; } catch (e) { return {}; } }
 function paieSave(all) { try { localStorage.setItem(LS_PAIE, JSON.stringify(all)); } catch (e) {} }
@@ -1204,14 +1204,16 @@ function paieAttendu(m) {
   const src = MOIS[i - 1], md = D.mois_detail.find((x) => x.mois === src) || {};
   const lignes = [
     {k: 'com', l: `Commissions ${src.toLowerCase()}`, v: D.affaires.filter((a) => a.mois === src && num(a.signature) >= 1).reduce((s, a) => s + a.commission, 0)},
-    {k: 'bdc', l: `Prime BDC ${src.toLowerCase()}`, v: num(md.prime_bdc)},
-    {k: 'new', l: `Prime nouveau métier ${src.toLowerCase()}`, v: num(md.prime_new)}
+    {k: 'bdc', l: `Prime BDC ${src.toLowerCase()}`, v: num(md.prime_bdc)}
   ];
   const q = ORDRE_T.find((x) => PAIE_T[x] === m);
   if (q) {
     const t = D.trim.find((x) => x.trimestre === q) || {};
     [['mte', 'Prime MTE', t.prime_mt], ['achat', 'Prime achat', t.prime_achat], ['points', 'Prime points', t.prime_points], ['mrm', 'Prime MRM', t.prime_mrm]]
       .forEach(([k, l, v]) => lignes.push({k, l: `${l} ${q}`, v: num(v)}));
+    // Prime nouveau métier : versée avec les primes de fin de trimestre (cumul des 3 mois)
+    const nm = MOIS.filter((x) => TRI[x] === q).reduce((s, x) => s + num((D.mois_detail.find((y) => y.mois === x) || {}).prime_new), 0);
+    lignes.push({k: 'new', l: `Prime nouveau métier ${q}`, v: nm});
   }
   return lignes.map((x) => ({...x, v: r2(x.v)}));
 }
