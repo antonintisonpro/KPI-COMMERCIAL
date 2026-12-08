@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Mes Finances">
 <meta name="theme-color" content="#151a3a">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -806,8 +808,14 @@ $('pad').addEventListener('click', async (e) => {
   if (pin.length < 4) return;
   const h = await hash(pin);
   if (lockMode === 'check') {
-    if (h === localStorage.getItem(PINK)) { $('lock').classList.add('hide'); unlockedAt = Date.now(); }
-    else { $('dots').classList.add('shake'); setTimeout(() => { $('dots').classList.remove('shake'); pin = ''; dots(); }, 400); }
+    const essais = +(localStorage.getItem('mf_essais') || 0), bloqueJusqua = +(localStorage.getItem('mf_bloque') || 0);
+    if (Date.now() < bloqueJusqua) { pin = ''; dots(); $('lock-p').textContent = 'Trop d\'essais. Réessaie dans ' + Math.ceil((bloqueJusqua - Date.now()) / 1000) + ' s'; return; }
+    if (h === localStorage.getItem(PINK)) { localStorage.removeItem('mf_essais'); localStorage.removeItem('mf_bloque'); $('lock').classList.add('hide'); unlockedAt = Date.now(); }
+    else {
+      const n = essais + 1; localStorage.setItem('mf_essais', n);
+      if (n >= 5) { const att = Math.min(30 * 2 ** (n - 5), 3600); localStorage.setItem('mf_bloque', Date.now() + att * 1000); $('lock-p').textContent = 'Trop d\'essais. Réessaie dans ' + att + ' s'; }
+      $('dots').classList.add('shake'); setTimeout(() => { $('dots').classList.remove('shake'); pin = ''; dots(); }, 400);
+    }
   } else if (!first) { first = h; pin = ''; $('lock-p').textContent = 'Confirme ton code'; dots(); }
   else if (h === first) { localStorage.setItem(PINK, h); $('lock').classList.add('hide'); unlockedAt = Date.now(); toast('Code enregistré ✓'); }
   else { first = ''; pin = ''; $('lock-p').textContent = 'Les codes ne correspondent pas. Recommence'; dots(); }

@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-title" content="Mes KPI">
 <meta name="theme-color" content="#6E388D">
 <meta name="robots" content="noindex, nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
@@ -1800,7 +1802,7 @@ function setUrl(u) { try { localStorage.setItem(LS_URL, u); } catch (e) {} }
 function urlFromParams() {
   const q = new URLSearchParams(location.search);
   if (q.get('s') && q.get('k')) return 'https://script.google.com/macros/s/' + encodeURIComponent(q.get('s')) + '/exec?key=' + encodeURIComponent(q.get('k'));
-  if (q.get('d')) return q.get('d');
+  if (q.get('d')) return normalizeUrl(q.get('d'));
   return '';
 }
 function normalizeUrl(s) {
@@ -2061,6 +2063,8 @@ window.addEventListener('touchend', (e) => { if (y0 != null && e.changedTouches[
   applyPrefs();
   // Le lien de l'icône ne remplace le lien enregistré que s'il est nouveau (sinon le réglage ⚙︎ est conservé)
   const fromLink = urlFromParams();
+  // Retire la clé de la barre d'adresse et de l'historique
+  if (location.search) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {} }
   let last = null;
   try { last = localStorage.getItem('kpi_lastparam'); } catch (e) {}
   if (fromLink && fromLink !== last) {
