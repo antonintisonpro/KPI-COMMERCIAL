@@ -1533,7 +1533,7 @@ function renderSaisie() {
       <p class="note" style="margin:10px 0 0">Les colonnes calculées (statut, commission finale, points, base MRM) se mettent à jour seules dans le Sheet.</p>
     </div>${a ? `<div class="card form">
       <p class="grp" style="margin-top:0">Décaler le dossier</p>
-      <p class="note" style="margin:0 0 10px">Je le recopie dans le mois choisi avec les mêmes chiffres, et je passe celui de ${esc(a.mois.toLowerCase())} à 0 % (non administré, commentaire « Décalé en … »).</p>
+      <p class="note" style="margin:0 0 10px">Je le recopie dans le mois choisi avec les mêmes chiffres, et je passe celui de ${esc(a.mois.toLowerCase())} à 0 % (commentaire « Décalé en … »).</p>
       <select data-ed-dest aria-label="Mois de destination">${MOIS.filter((m) => m !== a.mois).map((m) => opt(m, m, MOIS[MOIS.indexOf(a.mois) + 1] || '')).join('')}</select>
       <button class="btn" data-ed-move style="margin-top:12px">Décaler dans ce mois</button>
     </div>` : ''}` : '<div class="card"><div class="empty">Choisis un dossier à modifier.</div></div>';
@@ -1603,11 +1603,11 @@ async function decalerSaisie() {
     if (!deja) {
       const d = {};
       Object.entries(COLI).forEach(([c, i]) => { const x = a.row[i]; if (x !== '' && x != null) d[c] = x; });
-      d.T = 'Non'; d.Y = 'Non';
+      delete d.T; d.Y = 'Non';
       await apiCall({action: 'save', mois: dest, ligne: 'new', client: '', data: JSON.stringify(d)});
     }
     const com = [txt(a.commentaire), 'Décalé en ' + dest].filter(Boolean).join(' · ');
-    await apiCall({action: 'save', mois: a.mois, ligne: String(a.ligne), client: a.client, data: JSON.stringify({B: 0, T: 'Non', U: com})});
+    await apiCall({action: 'save', mois: a.mois, ligne: String(a.ligne), client: a.client, data: JSON.stringify({B: 0, U: com})});
     S.edDirty = false;
     await refresh();
     renderSaisie();
@@ -1810,7 +1810,7 @@ function openCloture(m) {
   const html = `<div class="sheet-bg" id="fiche" role="dialog" aria-modal="true" aria-label="Clôture du mois"><div class="sheet">
     <div class="sheet-head"><div class="grab"></div>
     <div class="row" style="align-items:flex-start"><div><h2 class="h2">Clôture de ${esc(m.toLowerCase())}</h2><div class="meta">${l.length} dossier${l.length > 1 ? 's' : ''} pas à 100 %</div></div><button class="xbtn" data-close aria-label="Fermer">✕</button></div></div>
-    <p class="note" style="margin:10px 0 0">Décaler : je recopie le dossier en ${esc((suiv || '—').toLowerCase())} avec les mêmes chiffres, et je passe celui de ${esc(m.toLowerCase())} à 0 %. Perdu : « Affaire perdue ? » passe à Oui. Dans les deux cas, le dossier passe en non administré.</p>
+    <p class="note" style="margin:10px 0 0">Décaler : je recopie le dossier en ${esc((suiv || '—').toLowerCase())} avec les mêmes chiffres, et je passe celui de ${esc(m.toLowerCase())} à 0 %. Perdu : « Affaire perdue ? » passe à Oui et le dossier passe en non administré.</p>
     ${l.length ? l.map(item).join('') : '<div class="empty">Rien à traiter.</div>'}
     <button class="btn" data-clo-ok="${esc(m)}">Valider</button>
     <div class="closebar"><button class="more" data-close>Fermer</button></div>
@@ -1843,11 +1843,11 @@ async function validerCloture(m) {
         if (!deja(a)) {
           const d = {};
           Object.entries(COLI).forEach(([c, i]) => { const x = a.row[i]; if (x !== '' && x != null) d[c] = x; });
-          d.T = 'Non'; d.Y = 'Non';
+          delete d.T; d.Y = 'Non';
           await apiCall({action: 'save', mois: suiv, ligne: 'new', client: '', data: JSON.stringify(d)});
         }
         const com = [txt(a.commentaire), 'Décalé en ' + suiv].filter(Boolean).join(' · ');
-        await apiCall({...base, data: JSON.stringify({B: 0, T: 'Non', U: com})});
+        await apiCall({...base, data: JSON.stringify({B: 0, U: com})});
       }
       ok++;
     }
