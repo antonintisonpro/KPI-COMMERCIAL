@@ -1,6 +1,6 @@
 // Mes KPI — garde l'appli en mémoire pour qu'elle s'ouvre vite.
 // Les chiffres, eux, sont toujours relus en direct dans le Google Sheet.
-const CACHE = 'mes-kpi-v36';
+const CACHE = 'mes-kpi-v37';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -16,7 +16,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.includes('/budget/')) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-store' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
