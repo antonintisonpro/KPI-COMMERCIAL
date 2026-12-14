@@ -1596,6 +1596,8 @@ async function decalerSaisie() {
   if (!a || !sel || !sel.value) return;
   const dest = sel.value;
   if (!confirm(`Décaler « ${a.client} » de ${a.mois.toLowerCase()} en ${dest.toLowerCase()} ?`)) return;
+  if (S.busyMove) return;
+  S.busyMove = true;
   const raw = (RAW.mois || {})[dest] || [];
   const deja = raw.slice(1, finAffaires(raw) - 1).some((r) => (txt(a.projet) && txt(r[3]) === txt(a.projet)) || (!txt(a.projet) && cle(r[0]) === cle(a.client)));
   toast('Enregistrement…');
@@ -1614,6 +1616,7 @@ async function decalerSaisie() {
     toast(deja ? `Déjà présent en ${dest.toLowerCase()} : origine passée à 0 % ✓` : `Décalé en ${dest.toLowerCase()} ✓`, false, true);
     okPill('[data-ed-move]', 'Décalé en ' + dest.toLowerCase());
   } catch (e) { toast('Pas décalé : ' + e.message, true); await refresh(); renderSaisie(); }
+  finally { S.busyMove = false; }
 }
 function openFiche(id) {
   const a = D.affaires.find((x) => x.id === id);
@@ -1827,6 +1830,8 @@ async function apiCall(params) {
 async function validerCloture(m) {
   const choix = [...document.querySelectorAll('[data-clo]')].map((s) => [s.dataset.clo, s.value]).filter(([, v]) => v);
   if (!choix.length) { toast('Choisis au moins une action', true); return; }
+  if (S.busyClo) return;
+  S.busyClo = true;
   const suiv = moisSuivant(m);
   const raw = (RAW.mois || {})[suiv] || [];
   const deja = (a) => raw.slice(1, finAffaires(raw) - 1).some((r) => (txt(a.projet) && txt(r[3]) === txt(a.projet)) || (!txt(a.projet) && cle(r[0]) === cle(a.client)));
@@ -1854,6 +1859,7 @@ async function validerCloture(m) {
     closeFiche();
     toast(ok + ' dossier' + (ok > 1 ? 's' : '') + ' traité' + (ok > 1 ? 's' : '') + ' ✓', false, true);
   } catch (e) { toast('Arrêté après ' + ok + ' dossier(s) : ' + e.message, true); }
+  finally { S.busyClo = false; }
   await refresh();
 }
 function closeFiche() { const f = $('fiche'); if (f) f.remove(); document.body.style.overflow = ''; }
