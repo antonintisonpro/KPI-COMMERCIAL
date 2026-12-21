@@ -1495,6 +1495,8 @@ async function saveChamp(id, champ, valeur) {
 /* ---------- Onglet Saisie ---------- */
 const PRODUITS = ['MFP A4 C (+de 40 PPM)', 'MFP A3 NB', 'MFP A3 Couleur', 'MFP A3 Couleur + 40 PMM', 'Solution ISI Sup + 120 € / mois', 'Solution ISI Mois - 120 € / mois', 'Koesio TV', 'ISI Screen Touch', 'Agent Managé', 'FTTO'];
 const COLI = {A: 0, B: 1, C: 2, D: 3, E: 4, F: 5, G: 6, H: 7, J: 9, K: 10, L: 11, M: 12, N: 13, O: 14, R: 17, S: 18, T: 19, U: 20, V: 21, W: 22, Y: 24};
+// Ligne d'origine vidée après un décalage (les colonnes calculées restent)
+const VIDE = () => Object.fromEntries(Object.keys(COLI).map((c) => [c, '']));
 const FORM = [
   ['Le dossier', [['A', 'Client', 'text', null, true], ['D', 'N° de projet', 'text'], ['E', 'Métier', 'sel', ['PRINT', 'Informatique', 'Solution', 'Audiovisuel', 'Télécom']], ['F', 'Client / Prospect', 'sel', ['Client', 'Prospect']], ['G', 'Lead GRC', 'sel', ['Non', 'Oui']], ['C', 'Nouveau métier', 'sel', ['NON', 'OUI']], ['H', 'Type produit (points)', 'sel', PRODUITS], ['R', 'Quantité', 'num']]],
   ['Statut', [['B', '% signature', 'pct'], ['T', 'Dossier administré', 'sel', ['Oui', 'Non']], ['Y', 'Affaire perdue ?', 'sel', ['Non', 'Oui']]]],
@@ -1533,7 +1535,7 @@ function renderSaisie() {
       <p class="note" style="margin:10px 0 0">Les colonnes calculées (statut, commission finale, points, base MRM) se mettent à jour seules dans le Sheet.</p>
     </div>${a ? `<div class="card form">
       <p class="grp" style="margin-top:0">Décaler le dossier</p>
-      <p class="note" style="margin:0 0 10px">Je le recopie dans le mois choisi avec les mêmes chiffres, et je passe celui de ${esc(a.mois.toLowerCase())} à 0 % (commentaire « Décalé en … »).</p>
+      <p class="note" style="margin:0 0 10px">Je le recopie dans le mois choisi avec les mêmes chiffres, et je retire la ligne de ${esc(a.mois.toLowerCase())} (commentaire « Décalée de … » sur la nouvelle ligne).</p>
       <select data-ed-dest aria-label="Mois de destination">${MOIS.filter((m) => m !== a.mois).map((m) => opt(m, m, MOIS[MOIS.indexOf(a.mois) + 1] || '')).join('')}</select>
       <button class="btn" data-ed-move style="margin-top:12px">Décaler dans ce mois</button>
     </div>` : ''}` : '<div class="card"><div class="empty">Choisis un dossier à modifier.</div></div>';
@@ -1605,15 +1607,14 @@ async function decalerSaisie() {
     if (!deja) {
       const d = {};
       Object.entries(COLI).forEach(([c, i]) => { const x = a.row[i]; if (x !== '' && x != null) d[c] = x; });
-      delete d.T; d.Y = 'Non';
+      delete d.T; d.Y = 'Non'; d.U = [txt(a.commentaire), 'Décalée de ' + a.mois.toLowerCase()].filter(Boolean).join(' · ');
       await apiCall({action: 'save', mois: dest, ligne: 'new', client: '', data: JSON.stringify(d)});
     }
-    const com = [txt(a.commentaire), 'Décalé en ' + dest].filter(Boolean).join(' · ');
-    await apiCall({action: 'save', mois: a.mois, ligne: String(a.ligne), client: a.client, data: JSON.stringify({B: 0, U: com})});
+    await apiCall({action: 'save', mois: a.mois, ligne: String(a.ligne), client: a.client, data: JSON.stringify(VIDE())});
     S.edDirty = false;
     await refresh();
     renderSaisie();
-    toast(deja ? `Déjà présent en ${dest.toLowerCase()} : origine passée à 0 % ✓` : `Décalé en ${dest.toLowerCase()} ✓`, false, true);
+    toast(deja ? `Déjà présent en ${dest.toLowerCase()} : ligne d'origine retirée ✓` : `Décalé en ${dest.toLowerCase()} ✓`, false, true);
     okPill('[data-ed-move]', 'Décalé en ' + dest.toLowerCase());
   } catch (e) { toast('Pas décalé : ' + e.message, true); await refresh(); renderSaisie(); }
   finally { S.busyMove = false; }
@@ -1848,11 +1849,10 @@ async function validerCloture(m) {
         if (!deja(a)) {
           const d = {};
           Object.entries(COLI).forEach(([c, i]) => { const x = a.row[i]; if (x !== '' && x != null) d[c] = x; });
-          delete d.T; d.Y = 'Non';
+          delete d.T; d.Y = 'Non'; d.U = [txt(a.commentaire), 'Décalée de ' + a.mois.toLowerCase()].filter(Boolean).join(' · ');
           await apiCall({action: 'save', mois: suiv, ligne: 'new', client: '', data: JSON.stringify(d)});
         }
-        const com = [txt(a.commentaire), 'Décalé en ' + suiv].filter(Boolean).join(' · ');
-        await apiCall({...base, data: JSON.stringify({B: 0, U: com})});
+        await apiCall({...base, data: JSON.stringify(VIDE())});
       }
       ok++;
     }
