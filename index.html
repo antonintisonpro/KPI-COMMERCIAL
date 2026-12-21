@@ -267,7 +267,8 @@ body.discret main .big, body.discret main .it-v, body.discret main b, body.discr
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .tabbar{grid-template-columns:repeat(3,1fr)}
 .per,.strip{display:none!important}
-.bar.ann{position:relative;height:10px;margin:10px 0 8px;overflow:visible}
+.bar.ann{position:relative;height:10px;margin:22px 0 8px;overflow:visible}
+.bar.ann .tick-lab{position:absolute;top:-19px;transform:translateX(-50%);font-size:10px;line-height:1;color:var(--ink3);white-space:nowrap}
 .bar.ann > div{height:10px;border-radius:5px}
 .bar.ann .tick{position:absolute;top:-4px;width:2px;height:18px;margin-left:-1px;background:var(--ink);border-radius:1px}
 .tick-l{display:inline-block;width:2px;height:12px;background:var(--ink);vertical-align:-1px;margin-right:6px}
@@ -796,7 +797,7 @@ function renderAnnee() {
       : `Reste ${fmtK(k, reste)} · <b>${fmtK(k, reste / nRest)} par mois</b> d'ici mars`;
     return `<div class="card cat click" style="--a:${accent[k]}" data-liste="an-${k}" role="button" tabindex="0">
       <div class="row"><span class="lab">${label}</span><b class="${tone(rythme)}-t" style="font-size:24px">${pct(p)}</b></div>
-      <div class="bar ann"><div class="${tone(rythme)}-bg" style="width:${Math.min(100, p * 100)}%"></div><i class="tick" style="left:${Math.min(100, attenduPct * 100)}%"></i></div>
+      <div class="bar ann"><div class="${tone(rythme)}-bg" style="width:${Math.min(100, p * 100)}%"></div><i class="tick" style="left:${Math.min(100, attenduPct * 100)}%"></i><span class="tick-lab" style="left:${Math.min(100, attenduPct * 100)}%">${pct(attenduPct)} attendu</span></div>
       <div class="row" style="gap:8px;align-items:center"><span class="meta" style="margin:0">${fmtK(k, real)} sur ${fmtK(k, obj)}</span>${chip}</div>
       ${pied ? `<div class="meta" style="margin:6px 0 0">${pied}</div>` : ''}
     </div>`;
