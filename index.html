@@ -267,6 +267,22 @@ body.discret main .big, body.discret main .it-v, body.discret main b, body.discr
 .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
 .tabbar{grid-template-columns:repeat(3,1fr)}
 .per,.strip{display:none!important}
+.bar.ann{position:relative;height:10px;margin:10px 0 8px;overflow:visible}
+.bar.ann > div{height:10px;border-radius:5px}
+.bar.ann .tick{position:absolute;top:-4px;width:2px;height:18px;margin-left:-1px;background:var(--ink);border-radius:1px}
+.tick-l{display:inline-block;width:2px;height:12px;background:var(--ink);vertical-align:-1px;margin-right:6px}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok-t)}
+.pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn-t)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad-t)}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.tq{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;cursor:pointer}
+.tq.ok{background:color-mix(in srgb,var(--ok) 13%,var(--card));border-color:transparent;color:var(--ok-t)}
+.tq.warn{background:color-mix(in srgb,var(--warn) 18%,var(--card));border-color:transparent;color:var(--warn-t)}
+.tq.bad{background:color-mix(in srgb,var(--bad) 12%,var(--card));border-color:transparent;color:var(--bad-t)}
+.tq-s{font-size:12px;opacity:.85;margin-top:2px}
+.mini-seg{display:inline-flex;margin:0}
+.mini-seg button{font-size:12px;padding:4px 10px}
 .pnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
 .pnav h2{font-size:22px;margin:0;text-align:center;flex:1}
 .pnav button{appearance:none;border:1px solid var(--line);background:var(--card);border-radius:50%;width:38px;height:38px;font-size:20px;color:var(--ink);cursor:pointer}
@@ -521,7 +537,7 @@ function applyPrefs() {
 }
 S.mois = MOIS.includes(nowMois) ? nowMois : 'Avril';
 S.triSel = TRI[S.mois] || 'T1';
-S.vue = 'mois'; S.pvTri = 'pct'; S.sim = new Set(); S.aFam = ''; S.vSel = -1;
+S.vue = 'cumul'; S.pvTri = 'pct'; S.sim = new Set(); S.aFam = ''; S.vSel = -1;
 const ORDRE_T = ['T1','T2','T3','T4'];
 try { S.tab = sessionStorage.getItem('kpi_tab') || 'mois'; } catch (e) {}
 if (!['mois','tri','annee'].includes(S.tab)) S.tab = 'mois';
@@ -728,7 +744,7 @@ function renderMois() {
     <p class="sec">Ce qu'il reste à faire</p>
     <div class="card">
       ${lrow('data-goto="prev"', 'En prévision (80–99 %)', `<b>${fE.format(md.prev_mt || 0)}</b> · ${prev.length}`)}
-      ${lrow('data-admin-mois="non"', 'Signés à administrer', `<b style="color:${aAdm ? 'var(--warn-t)' : 'inherit'}">${aAdm}</b>`)}
+      ${aAdm ? lrow('data-admin-mois="non"', 'Signés à administrer', `<b style="color:var(--warn-t)">${aAdm}</b>`) : ''}
       ${lrow('data-admin-mois=""', 'Tous les dossiers du mois', `<b>${l.length}</b>`)}
     </div>`;
 }
@@ -761,52 +777,65 @@ function renderTri() {
     </div><p class="note" style="margin:8px 0 0">${paieStatut(id) === 'payee' ? '✓ ' : '📅 '}${paieTxt(id)}</p></div>
     <p class="sec">${rel < 0 ? 'Bilan' : "Ce qu'il reste à faire"}</p>
     <div class="card">${bes.map((b) => `<div class="need"><span class="ic ${b.ok ? 'ok' : 'todo'}">${b.ok ? '✓' : '!'}</span><div>${b.h}<small>${b.s}</small></div></div>`).join('') || '<div class="empty">Rien à signaler.</div>'}</div>
-    <div class="card">${lrow(`data-admin-mois="non" data-per-f="${esc(id)}"`, 'Signés à administrer', `<b style="color:${nAdmT ? 'var(--warn-t)' : 'inherit'}">${nAdmT}</b>`)}</div>
     <p class="sec">Les 3 mois</p>
     <div class="card">${mois.map((m) => { const r = moisRow(m); const p = r.obj_mt ? r.mt / r.obj_mt : 0; return lrow(`data-vers-mois="${esc(m)}"`, esc(m), `MTE ${fE.format(r.mt)} · <b class="${tone(p)}-t">${pct(p)}</b>`); }).join('')}</div>`;
 }
 function renderAnnee() {
-  const el = $('p-annee'), c = D.cumul, o = D.objectifs;
+  const el = $('p-annee'), c = D.cumul, o = D.objectifs, rows = D.mensuel;
   const comTot = D.affaires.filter((a) => num(a.signature) >= 1).reduce((s, a) => s + a.commission, 0);
+  const iNow = Math.max(0, rows.findIndex((r) => r.mois === moisRow(nowMois).mois));
+  const nRest = MOIS.length - MOIS.indexOf(nowMois); // mois restants, mois en cours compris
+  const attenduPct = (() => { const t = rows.reduce((s, r) => s + num(r.obj_mt), 0); return t ? rows.slice(0, iNow + 1).reduce((s, r) => s + num(r.obj_mt), 0) / t : 0; })();
+  const bloc = (k, label) => {
+    const real = c[k], obj = num(o['obj_' + k]), p = obj ? real / obj : 0;
+    const att = rows.slice(0, iNow + 1).reduce((s, r) => s + num(r['obj_' + k]), 0), ec = real - att;
+    const rythme = att ? real / att : 1, reste = Math.max(0, obj - real);
+    const chip = real >= obj ? '<span class="pill ok">Objectif atteint ✓</span>'
+      : `<span class="pill ${ec >= 0 ? 'ok' : tone(rythme)}">${ec >= 0 ? '+' + fmtK(k, ec) + " d'avance" : fmtK(k, -ec) + ' de retard'}</span>`;
+    const pied = real >= obj ? `${ec >= 0 ? '+' + fmtK(k, real - obj) + " au-delà de l'objectif" : ''}`
+      : `Reste ${fmtK(k, reste)} · <b>${fmtK(k, reste / nRest)} par mois</b> d'ici mars`;
+    return `<div class="card cat click" style="--a:${accent[k]}" data-liste="an-${k}" role="button" tabindex="0">
+      <div class="row"><span class="lab">${label}</span><b class="${tone(rythme)}-t" style="font-size:24px">${pct(p)}</b></div>
+      <div class="bar ann"><div class="${tone(rythme)}-bg" style="width:${Math.min(100, p * 100)}%"></div><i class="tick" style="left:${Math.min(100, attenduPct * 100)}%"></i></div>
+      <div class="row" style="gap:8px;align-items:center"><span class="meta" style="margin:0">${fmtK(k, real)} sur ${fmtK(k, obj)}</span>${chip}</div>
+      ${pied ? `<div class="meta" style="margin:6px 0 0">${pied}</div>` : ''}
+    </div>`;
+  };
+  const k = S.metric, tc = TRI[nowMois], per = {T1: 'avr–juin', T2: 'juil–sept', T3: 'oct–déc', T4: 'janv–mars'};
+  const pastille = (id) => {
+    const t = D.trim.find((x) => x.trimestre === id) || {}, futur = ORDRE_T.indexOf(id) > ORDRE_T.indexOf(tc), v = t[k] || 0, ob = t['obj_' + k] || 0, p = ob ? v / ob : 0;
+    const vide = futur && !v;
+    return `<div class="tq ${vide ? '' : tone(p)}" data-vers-tri="${id}" role="button" tabindex="0">
+      <div class="row"><b>${id}</b><b>${vide ? '' : pct(p)}</b></div>
+      <div class="tq-s">${per[id]}${id === tc ? ' · en cours' : vide ? ' · à venir' : ''}</div>
+      <div class="tq-s">${vide ? '—' : 'Primes ' + fE.format(t.primes || 0)}</div>
+    </div>`;
+  };
+  const mLab = {mt: 'MTE', achat: 'Achat', points: 'Points'};
   el.innerHTML = `
     <div class="pnav"><h2>Exercice ${esc(D.exo || '')}</h2></div>
-    <p class="note" style="text-align:center;margin:0">Avril → mars · cumul jusqu'à ${esc((c.dernier || '—').toLowerCase())}</p>
+    <p class="note" style="text-align:center;margin:0">Fin ${esc(nowMois.toLowerCase())} : tu devrais être à <b>${pct(attenduPct)}</b> de tes objectifs</p>
     <p class="sec">Où j'en suis</p>
     <div class="stack">
-      ${objCard('mt', 'MTE (marge totale enrichie)', fE.format(c.mt), fE.format(o.obj_mt), c.pct_mt)}
-      ${objCard('achat', 'Achat', fE.format(c.achat), fE.format(o.obj_achat), c.pct_achat)}
-      ${objCard('points', 'Points', fN.format(c.points), fN.format(o.obj_points), c.pct_points, ' pts')}
+      ${bloc('mt', 'MTE')}
+      ${bloc('achat', 'Achat')}
+      ${bloc('points', 'Points')}
     </div>
-    ${objTriCard(o)}
-    <div>
-      <h2 class="h2" style="margin:4px 0 10px">${S.vue === 'cumul' ? "Cumul de l'année vs objectif" : 'Mois par mois'}</h2>
-      <div class="seg" data-seg="vue" style="margin-bottom:8px">
-        <button data-v="mois" class="${S.vue === 'mois' ? 'on' : ''}">Par mois</button>
-        <button data-v="cumul" class="${S.vue === 'cumul' ? 'on' : ''}">Cumulé</button>
-      </div>
-      <div class="seg" data-seg="metric">
-        <button data-v="mt" class="${S.metric === 'mt' ? 'on' : ''}">MTE</button>
-        <button data-v="achat" class="${S.metric === 'achat' ? 'on' : ''}">Achat</button>
-        <button data-v="points" class="${S.metric === 'points' ? 'on' : ''}">Points</button>
-      </div>
-      <div class="card" style="margin-top:10px;padding-bottom:12px">
-        <div class="chart" id="chart-mensuel"></div>
-        <div class="info" id="chart-info"></div>
-        <div class="legend" id="chart-legend"></div>
-      </div>
+    <p class="note" style="margin:-2px 0 0"><i class="tick-l"></i>là où tu devrais être aujourd'hui · couleur : vert si tu es dans le rythme</p>
+    <p class="sec">Mes trimestres</p>
+    <div class="seg" data-seg="metric">${['mt', 'achat', 'points'].map((v) => `<button data-v="${v}" class="${v === k ? 'on' : ''}">${mLab[v]}</button>`).join('')}</div>
+    <div class="tgrid">${ORDRE_T.map(pastille).join('')}</div>
+    <div class="card" style="margin-top:10px;padding-bottom:12px">
+      <div class="row" style="margin-bottom:6px"><span class="lab">Cumul ${mLab[k]} vs objectif</span><span class="seg mini-seg" data-seg="vue"><button data-v="cumul" class="${S.vue === 'cumul' ? 'on' : ''}">Cumulé</button><button data-v="mois" class="${S.vue === 'mois' ? 'on' : ''}">Par mois</button></span></div>
+      <div class="chart" id="chart-mensuel"></div>
+      <div class="info" id="chart-info"></div>
+      <div class="legend" id="chart-legend"></div>
     </div>
-    <p class="sec">Ce que je gagne</p>
-    <div class="card hero">
-      <span class="lab">Mon variable depuis avril</span>
-      <div class="big">${fE.format(comTot + D.primesTotal)}</div>
-      <div class="meta">Commissions ${fE.format(comTot)} + primes ${fE.format(D.primesTotal)}</div>
-      <button class="link" data-goto="primes">Détail de mes primes →</button>
-    </div>
-    <p class="sec">Comment je vends</p>
+    <p class="sec">Pour aller plus loin</p>
     <div class="card">
+      ${lrow('data-goto="primes"', 'Mon variable depuis avril', `<b>${fE.format(comTot + D.primesTotal)}</b>`)}
       ${lrow('data-goto="analyse"', 'Ratios et métiers')}
       ${lrow('data-goto="clients"', 'Mes clients')}
-      ${lrow('data-admin-mois="non" data-all="1"', 'Signés à administrer', `<b style="color:${D.admin.nb ? 'var(--warn-t)' : 'inherit'}">${D.admin.nb}</b>`)}
       ${lrow('data-admin-mois="" data-all="1"', 'Toutes mes affaires', `<b>${D.affaires.length}</b>`)}
     </div>`;
 }
@@ -817,9 +846,7 @@ function renderAnalyse() {
     <h2 class="h2">Ratios et métiers</h2>
     <div class="g2">
       <div class="card"><span class="lab">Affaires signées</span><div class="big">${r.signees}</div></div>
-      <div class="card"><span class="lab">Clients signés</span><div class="big">${r.clients}</div></div>
       <div class="card"><span class="lab">Panier moyen</span><div class="big">${fE.format(r.panier)}</div></div>
-      <div class="card"><span class="lab">Commission finale</span><div class="big">${fE.format(r.commission)}</div></div>
       <div class="card"><span class="lab">MTE hors Print</span><div class="big">${pct(r.hors_print)}</div></div>
       <div class="card"><span class="lab">Sur prospects</span><div class="big">${pct(r.prospects)}</div></div>
       <div class="card"><span class="lab">Via lead GRC</span><div class="big">${pct(r.grc)}</div></div>
@@ -1986,7 +2013,6 @@ function openReglages() {
     <label class="sw"><span>Mode discret (montants floutés)</span><input type="checkbox" id="st-discret" ${P.discret ? 'checked' : ''}></label>
     <p class="grp" style="margin-top:18px">À l'ouverture</p>
     <label class="l">Onglet affiché</label>${sel('st-tab', [['resume', 'Résumé'], ...tabs], P.tabDef)}
-    <label class="l">Période du bandeau</label>${sel('st-per', [['dernier', 'La dernière utilisée'], ['annee', 'Année'], ['tri', 'Trimestre en cours'], ['mois', 'Mois en cours']], P.perDef)}
     <label class="l">Actualiser automatiquement</label>${sel('st-auto', [[0, 'À chaque ouverture seulement'], [5, 'Toutes les 5 minutes'], [15, 'Toutes les 15 minutes'], [60, 'Toutes les heures']], P.auto)}
     <p class="grp" style="margin-top:18px">Onglets visibles</p>
     ${tabs.map(([v, t]) => `<label class="sw"><span>${t}</span><input type="checkbox" data-tabvis="${v}" ${P.cache.includes(v) ? '' : 'checked'}></label>`).join('')}
@@ -2003,7 +2029,7 @@ function openReglages() {
   $('st-acc').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; P.acc = b.dataset.v; $('st-acc').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); savePrefs(); };
   $('st-discret').onchange = (e) => { P.discret = e.target.checked; savePrefs(); };
   $('st-tab').onchange = (e) => { P.tabDef = e.target.value; savePrefs(); toast('Enregistré ✓'); };
-  $('st-per').onchange = (e) => { P.perDef = e.target.value; if (P.perDef !== 'dernier') { S.per = P.perDef; renderStrip(); } savePrefs(); toast('Enregistré ✓'); };
+  if ($('st-per')) $('st-per').onchange = (e) => { P.perDef = e.target.value; if (P.perDef !== 'dernier') { S.per = P.perDef; renderStrip(); } savePrefs(); toast('Enregistré ✓'); };
   $('st-auto').onchange = (e) => { P.auto = Number(e.target.value); savePrefs(); toast('Enregistré ✓'); };
   box.querySelectorAll('[data-tabvis]').forEach((c) => { c.onchange = () => { const v = c.dataset.tabvis; P.cache = c.checked ? P.cache.filter((x) => x !== v) : [...new Set([...P.cache, v])]; if (P.cache.includes(S.tab)) showTab('resume', false); savePrefs(); }; });
   box.querySelector('[data-lien]').onclick = () => { closeFiche(); openSetup(true); };
@@ -2075,6 +2101,8 @@ document.addEventListener('click', (ev) => {
   if (it) { openFiche(it.dataset.id); return; }
   const pn = ev.target.closest('[data-pnav]');
   if (pn) { const d = +pn.dataset.d; if (pn.dataset.pnav === 'mois') { const m = MOIS[MOIS.indexOf(S.mois) + d]; if (m) setMois(m, false); } else { const t = ORDRE_T[ORDRE_T.indexOf(S.triSel) + d]; if (t) setTri(t, false); } return; }
+  const vt = ev.target.closest('[data-vers-tri]');
+  if (vt) { setTri(vt.dataset.versTri, false); showTab('tri', true); return; }
   const vm = ev.target.closest('[data-vers-mois]');
   if (vm) { setMois(vm.dataset.versMois, false); showTab('mois', true); return; }
   const am = ev.target.closest('[data-admin-mois]');
