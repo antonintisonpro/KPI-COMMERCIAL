@@ -805,9 +805,9 @@ function renderAnnee() {
   const pastille = (id) => {
     const t = D.trim.find((x) => x.trimestre === id) || {}, futur = ORDRE_T.indexOf(id) > ORDRE_T.indexOf(tc), v = t[k] || 0, ob = t['obj_' + k] || 0, p = ob ? v / ob : 0;
     const vide = futur && !v;
-    return `<div class="tq ${vide ? '' : tone(p)}" data-vers-tri="${id}" role="button" tabindex="0">
+    return `<div class="tq ${futur ? '' : tone(p)}" data-vers-tri="${id}" role="button" tabindex="0">
       <div class="row"><b>${id}</b><b>${vide ? '' : pct(p)}</b></div>
-      <div class="tq-s">${per[id]}${id === tc ? ' · en cours' : vide ? ' · à venir' : ''}</div>
+      <div class="tq-s">${per[id]}${id === tc ? ' · en cours' : futur ? ' · à venir' : ''}</div>
       <div class="tq-s">${vide ? '—' : 'Primes ' + fE.format(t.primes || 0)}</div>
     </div>`;
   };
