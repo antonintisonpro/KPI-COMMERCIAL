@@ -208,6 +208,15 @@ details.note summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 .simres .row:first-child{border-top:0}
 .simres .row span:first-child{color:var(--ink2)}
 .up{color:var(--ok-t);font-weight:700}
+.simgain{appearance:none;background:none;border:0;width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}
+.simgain .chev{display:inline-block;color:var(--ink3);transition:transform .15s}
+.simgain[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.simdet{padding:0 0 8px}
+.simdet div{padding:5px 0}
+.simdet p{display:flex;justify-content:space-between;gap:10px;margin:0;font-size:13px;color:var(--ink2)}
+.simdet p b{color:var(--ok-t);white-space:nowrap}
+.simdet small{display:block;font-size:12px;color:var(--ink3)}
+.simdet .z p,.simdet .z p b{color:var(--ink3);font-weight:400}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .btns .more{margin-top:0}
 .split{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px;margin:10px 0 4px}
@@ -1171,7 +1180,22 @@ function renderSimRes() {
   const av = primesTri(t), ap = primesTri(t, d);
   const bdc = bdcInfo(S.moisPrev), nb2 = bdc.nb + chk.filter((a) => a.mte >= 1000).length;
   const gainBdc = !bdc.prime && nb2 >= 5 ? bdc.montant : 0;
-  const gain = ap.total - av.total + d.com + gainBdc;
+  const nbNew = chk.filter((a) => String(a.nouveau).trim().toUpperCase() === 'OUI').length, gainNew = nbNew * 50;
+  const gain = ap.total - av.total + d.com + gainBdc + gainNew;
+  const T = esc(t.trimestre || ''), nbMrm = chk.filter((a) => String(a.metier).toUpperCase() !== 'PRINT' && num(a.mrm_base)).length;
+  const tx = (v) => String(Math.round(v * 1000) / 10).replace('.', ',') + ' %';
+  const oblig = (avant, apres, p, taux, base) => (apres > 0
+    ? (avant > 0 ? `Objectif déjà atteint : ${tx(taux)} de ce que tu ajoutes` : `Objectif atteint : ${tx(taux)} de ${fE.format(base)}, tout le trimestre`)
+    : `${pct(Math.min(p, 0.99))} de l'objectif, il faut 100 %`);
+  const det = [
+    ['Commission finale', d.com, `${chk.length} affaire${chk.length > 1 ? 's' : ''} cochée${chk.length > 1 ? 's' : ''}`],
+    [`Prime MTE ${T}`, ap.pm - av.pm, oblig(av.pm, ap.pm, ap.p_mt, D.objectifs.taux_mt, ap.mt)],
+    [`Prime achat ${T}`, ap.pa - av.pa, oblig(av.pa, ap.pa, ap.p_achat, D.objectifs.taux_achat, ap.achat)],
+    [`Prime points ${T}`, ap.pp - av.pp, `${pct(av.p_points)} → ${pct(ap.p_points)} de l'objectif${ap.p_points < 0.8 ? ', démarre à 80 %' : av.p_points >= 1.5 ? ', maximum déjà atteint' : ''}`],
+    [`Prime MRM ${T}`, ap.pr - av.pr, nbMrm ? `${nbMrm} affaire${nbMrm > 1 ? 's' : ''} hors Print` : 'Aucune MRM hors Print dans les affaires cochées'],
+    ['Prime BDC', gainBdc, bdc.prime ? 'Déjà gagnée ce mois-ci' : `${Math.min(nb2, 5)}/5 affaires à 1 000 € de MTE ou plus`],
+    ['Prime nouveau métier', gainNew, nbNew ? `${nbNew} affaire${nbNew > 1 ? 's' : ''} × 50 €` : 'Aucune affaire « Nouveau métier » cochée']
+  ].map((x) => [x[0], Math.abs(x[1]) < 0.5 ? 0 : x[1], x[2]]).sort((a, b) => !a[1] - !b[1]);
   const pM = (v) => (mr.obj_mt ? pct(v / mr.obj_mt) : '—');
   box.innerHTML = `
     <div class="row"><span>MTE du mois</span><span>${fleche(mr.mt, mr.mt + d.mt, fE.format)} <span class="meta" style="display:inline">(${pM(mr.mt)} → ${pM(mr.mt + d.mt)})</span></span></div>
@@ -1181,7 +1205,8 @@ function renderSimRes() {
     <div class="row"><span>Primes du ${esc(t.trimestre || '')} (MRM incluse)</span><span>${fleche(av.total, ap.total, fE.format)}</span></div>
     <div class="row"><span>Commission finale</span><span class="up">+${fE.format(d.com)}</span></div>
     <div class="row"><span>Prime BDC</span><span>${Math.min(bdc.nb, 5)}/5 → <b>${Math.min(nb2, 5)}/5</b>${gainBdc ? ` <span class="up">+${fE.format(gainBdc)}</span>` : bdc.prime ? ' ✓' : ''}</span></div>
-    <div class="row"><span><b style="color:var(--ink)">Gain variable estimé</b></span><span class="up">+${fE.format(gain)}</span></div>`;
+    <button type="button" class="row simgain" data-simdet aria-expanded="${!!S.simDet}" aria-controls="sim-det"><span><b style="color:var(--ink)">Gain variable estimé</b> <span class="chev">›</span></span><span class="up">+${fE.format(gain)}</span></button>
+    <div id="sim-det" class="simdet"${S.simDet ? '' : ' hidden'}>${det.map(([l, v, n]) => `<div class="${v ? '' : 'z'}"><p><span>${l}</span><b>${v ? '+' : ''}${fE.format(v)}</b></p><small>${n}</small></div>`).join('')}</div>`;
 }
 
 function variableMois() {
@@ -2084,6 +2109,8 @@ document.addEventListener('click', (ev) => {
   if (li) { openListe(li.dataset.liste); return; }
   const vb = ev.target.closest('[data-vbar]');
   if (vb) { const i = +vb.dataset.vbar; S.vSel = S.vSel === i ? -1 : i; drawVariable(); return; }
+  const sd = ev.target.closest('[data-simdet]');
+  if (sd) { S.simDet = !S.simDet; sd.setAttribute('aria-expanded', S.simDet); $('sim-det').hidden = !S.simDet; return; }
   const sa = ev.target.closest('[data-simall]');
   if (sa) {
     const l = D.affaires.filter((a) => a.mois === S.moisPrev && a.statut === 'En cours');
