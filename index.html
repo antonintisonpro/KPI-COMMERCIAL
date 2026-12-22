@@ -196,6 +196,13 @@ details.note summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}
 .kv span{color:var(--ink2);flex:none}.kv b{text-align:right;font-weight:600;word-break:break-word}
 .click{cursor:pointer}
+.pvl{margin-top:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0;font-size:14px;color:var(--ink2)}
+.pvl .click{display:flex;justify-content:space-between;gap:10px;padding:8px 0}
+.pvl b{color:var(--ink);font-weight:600}
+.pvl:last-child{border-bottom:0;padding-bottom:0}
+.pvp{display:flex;justify-content:space-between;gap:10px;padding-top:12px;font-size:14px;color:var(--ink2)}
+.pvp b{color:var(--ok-t);font-weight:600}
+.g2.trois>:last-child{grid-column:1/-1}
 .click .go{color:var(--ink3);font-size:13px;margin-top:6px}
 .mini .click{border-radius:8px}
 .simrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
@@ -753,7 +760,7 @@ function renderMois() {
     </div><p class="note" style="margin:8px 0 0">Les primes MTE, achat et points se gagnent au trimestre.</p></div>
     <p class="sec">Ce qu'il reste à faire</p>
     <div class="card">
-      ${lrow('data-goto="prev"', 'En prévision (80–99 %)', `<b>${fE.format(md.prev_mt || 0)}</b> · ${prev.length}`)}
+      ${lrow('data-goto="prev"', `En prévision (80–99 %)<br><small style="color:var(--ink3)">MTE ${fE.format(md.prev_mt || 0)} · Achat ${fE.format(md.prev_achat || 0)} · ${fN.format(md.prev_points || 0)} pts</small>`, `<b>${prev.length}</b>`)}
       ${aAdm ? lrow('data-admin-mois="non"', 'Signés à administrer', `<b style="color:var(--warn-t)">${aAdm}</b>`) : ''}
       ${lrow('data-admin-mois=""', 'Tous les dossiers du mois', `<b>${l.length}</b>`)}
     </div>`;
@@ -1073,6 +1080,7 @@ function prevCard(label, a, kp, kpot, f) {
   const fmt = (v) => (f === 'eur' ? fE.format(v || 0) : f === 'int' ? String(Math.round(v || 0)) : fN.format(v || 0));
   return `<div class="card cat click" style="--a:${a}" data-prevliste="${k}" role="button" tabindex="0"><span class="lab">${label}</span><div class="big">${fmt(m[kp])}</div><div class="meta">Potentiel : ${fmt(m[kpot])}</div><div class="go">Voir les affaires ›</div></div>`;
 }
+const pvLigne = (label, k, v, pot) => `<div class="click" data-prevliste="${k}" role="button" tabindex="0"><span>${label}</span><span><b>${v}</b> · potentiel ${pot} <span style="color:var(--ink3)">›</span></span></div>`;
 function affItem(a, right, val) {
   const signe = num(a.signature) >= 1;
   const st = signe ? (a.administre ? 'ok-t' : 'warn-t') : a.statut === 'Gagné' ? 'ok-t' : (a.statut === 'Perdu' || a.statut === 'Sans suite') ? 'bad-t' : 'warn-t';
@@ -1093,11 +1101,11 @@ function renderPrev() {
   const sAdm = signes.filter((a) => a.administre), sNon = signes.filter((a) => !a.administre);
   const detail = (a) => affItem(a, 'Achat ' + fE.format(a.achat) + ' · Com. finale ' + fE.format(a.commission) + (a.points ? ' · ' + fN.format(a.points) + ' pts' : ''));
   const sous = (titre, key, list, vide) => `<p class="grp" style="margin:14px 0 2px">${titre} · ${list.length}</p><div class="items">${list.length ? capped(key, list, 5, detail) : '<div class="empty">' + vide + '</div>'}</div>`;
-  const bdc = bdcInfo(S.moisPrev);
   const prev = triPv(l.filter((a) => num(a.signature) >= 0.8 && num(a.signature) < 1));
   const loin = triPv(l.filter((a) => a.statut === 'En cours' && num(a.signature) < 0.8));
   const iNow = MOIS.indexOf(nowMois);
   const relance = triPv(D.affaires.filter((a) => a.statut === 'En cours' && MOIS.indexOf(a.mois) < iNow));
+  const gp = prev.length ? gainPrimes(S.moisPrev, prev).primes : 0;
   const cands = triPv(l.filter((a) => a.statut === 'En cours'));
   const tr = transfo();
   const opt = (v, t) => `<option value="${v}" ${S.pvTri === v ? 'selected' : ''}>${t}</option>`;
@@ -1108,15 +1116,16 @@ function renderPrev() {
       <div class="chips" data-chips="moisPrev">${mois.map((x) => `<button data-v="${esc(x)}" class="${x === S.moisPrev ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>
     </div>
     ${aCloturer(S.moisPrev).length ? `<button class="more" style="margin:0;text-align:left" data-cloture="${esc(S.moisPrev)}">Clôturer ${esc(S.moisPrev.toLowerCase())} : ${aCloturer(S.moisPrev).length} dossier(s) pas à 100 % ›</button>` : ''}
-    <div class="card hero soft click" style="--a:var(--c-mte)" data-prevliste="mt" role="button" tabindex="0">
-      <span class="lab">MTE en prévision · ${esc(S.moisPrev)} <span style="color:var(--ink3)">›</span></span>
-      <div class="big">${fE.format(m.prev_mt || 0)}</div>
-      <div class="meta">Potentiel fin de mois : <b style="color:var(--ink)">${fE.format(m.pot_mt || 0)}</b> · déjà signé : ${fE.format(m.mt_signe || 0)}</div>
-      <div class="meta" style="margin-top:6px">Prime BDC (affaires ≥ 1 000 € de MTE) : <b style="color:var(--ink)">${bdc.txt}</b></div>
+    <div class="card hero soft" style="--a:var(--c-mte)">
+      <span class="lab">En prévision · ${esc(S.moisPrev)}</span>
+      <div class="pvl">
+        ${pvLigne('MTE', 'mt', fE.format(m.prev_mt || 0), fE.format(m.pot_mt || 0))}
+        ${pvLigne('Achat', 'achat', fE.format(m.prev_achat || 0), fE.format(m.pot_achat || 0))}
+        ${pvLigne('Points', 'points', fN.format(m.prev_points || 0) + ' pts', fN.format(m.pot_points || 0) + ' pts')}
+      </div>
+      ${prev.length ? `<div class="pvp click" data-primesprev role="button" tabindex="0"><span>Primes en plus si tout signe</span><span><b>${gp >= 0.5 ? '+' : ''}${fE.format(gp)}</b> <span style="color:var(--ink3)">›</span></span></div>` : ''}
     </div>
-    <div class="g2">
-      ${prevCard('Achat', 'var(--c-achat)', 'prev_achat', 'pot_achat', 'eur')}
-      ${prevCard('Points', 'var(--c-pts)', 'prev_points', 'pot_points', 'num')}
+    <div class="g2 trois">
       ${prevCard('Challenge National', 'var(--c-vio)', 'prev_challenge', 'pot_challenge', 'num')}
       ${prevCard('Commission finale', 'var(--c-mag)', 'prev_commission', 'pot_commission', 'eur')}
       ${prevCard("Nombre d'affaires", 'var(--c-vert)', 'prev_nb', 'pot_nb', 'int')}
@@ -1170,18 +1179,23 @@ function transfo() {
   });
   return {s, p, e, fam: [...fam.values()].filter((r) => r.s + r.p).sort((a, b) => b.s + b.p - (a.s + a.p))};
 }
+// Primes débloquées en plus si les affaires « chk » du mois m sont signées (hors commission)
+function gainPrimes(m, chk) {
+  const d = sumD(chk), t = D.trim.find((x) => x.trimestre === TRI[m]) || {};
+  const av = primesTri(t), ap = primesTri(t, d);
+  const bdc = bdcInfo(m), nb2 = bdc.nb + chk.filter((a) => a.mte >= 1000).length;
+  const gainBdc = !bdc.prime && nb2 >= 5 ? bdc.montant : 0;
+  const nbNew = chk.filter((a) => String(a.nouveau).trim().toUpperCase() === 'OUI').length, gainNew = nbNew * 50;
+  return {d, t, av, ap, bdc, nb2, gainBdc, nbNew, gainNew, primes: ap.total - av.total + gainBdc + gainNew};
+}
 function renderSimRes() {
   const box = $('sim-res');
   if (!box) return;
   const chk = D.affaires.filter((a) => a.mois === S.moisPrev && a.statut === 'En cours' && S.sim.has(a.id));
   if (!chk.length) { box.innerHTML = '<div class="empty" style="padding:8px 0">Coche une ou plusieurs affaires pour voir l\'impact.</div>'; return; }
-  const d = sumD(chk), mr = moisRow(S.moisPrev);
-  const t = D.trim.find((x) => x.trimestre === TRI[S.moisPrev]) || {};
-  const av = primesTri(t), ap = primesTri(t, d);
-  const bdc = bdcInfo(S.moisPrev), nb2 = bdc.nb + chk.filter((a) => a.mte >= 1000).length;
-  const gainBdc = !bdc.prime && nb2 >= 5 ? bdc.montant : 0;
-  const nbNew = chk.filter((a) => String(a.nouveau).trim().toUpperCase() === 'OUI').length, gainNew = nbNew * 50;
-  const gain = ap.total - av.total + d.com + gainBdc + gainNew;
+  const mr = moisRow(S.moisPrev);
+  const {d, t, av, ap, bdc, nb2, gainBdc, nbNew, gainNew, primes} = gainPrimes(S.moisPrev, chk);
+  const gain = primes + d.com;
   const T = esc(t.trimestre || ''), nbMrm = chk.filter((a) => String(a.metier).toUpperCase() !== 'PRINT' && num(a.mrm_base)).length;
   const tx = (v) => String(Math.round(v * 1000) / 10).replace('.', ',') + ' %';
   const oblig = (avant, apres, p, taux, base) => (apres > 0
@@ -2103,6 +2117,13 @@ document.addEventListener('click', (ev) => {
   if (ev.target.closest('[data-back-search]')) { openSearch(); return; }
   const cl = ev.target.closest('[data-client]');
   if (cl) { S.backSearch = !!$('gs-res'); openClient(cl.dataset.client); return; }
+  if (ev.target.closest('[data-primesprev]')) { // coche les 80–99 % et ouvre le détail du simulateur
+    S.sim.clear();
+    D.affaires.filter((a) => a.mois === S.moisPrev && num(a.signature) >= 0.8 && num(a.signature) < 1 && a.statut === 'En cours').forEach((a) => S.sim.add(a.id));
+    S.simDet = true; renderPrev();
+    $('sim-res').scrollIntoView({behavior: 'smooth', block: 'center'});
+    return;
+  }
   const pl2 = ev.target.closest('[data-prevliste]');
   if (pl2) { openPrevListe(pl2.dataset.prevliste); return; }
   const li = ev.target.closest('[data-liste]');
