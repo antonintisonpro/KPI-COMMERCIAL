@@ -427,7 +427,7 @@ function parse(raw) {
         achat: num(r[9]), mte: num(r[12]), commission_base: num(r[14]), commission: num(r[15]), points: num(r[16]),
         administre: txt(r[19]).toLowerCase() === 'oui', admin_txt: txt(r[19]),
         nouveau: txt(r[2]), projet: txt(r[3]), produit: txt(r[7]), ca_hard: r[10], marge_hard: r[11], marge_new: r[13],
-        quantite: r[17], challenge: r[18], commentaire: txt(r[20]), perdue: txt(r[24]), row: r, ligne: i + 1, mrm_choix: txt(r[21]), delta: r[22], mrm_base: r[23]
+        quantite: r[17], challenge: r[18], commentaire: txt(r[20]), perdue: txt(r[24]), row: r, ligne: i + 1, mrm_base: r[23]
       });
     }
     const base = finAffaires(rows) - 23; // décalage du bloc « Suivi objectifs » (0 avec 20 lignes, 10 avec 30)
@@ -660,6 +660,33 @@ function besoins(t, md, passe) {
   return out;
 }
 function tauxPoints(p) { return p < 0.8 ? 0 : Math.min(2, 0.6 + 2 * (p - 0.8)); }
+// Rattrapages annuels du PRV (art. 6.3 achat, 6.7 points) : prime due sur l'année − primes trimestrielles. Estimation, hors totaux.
+function rattrapages() {
+  const c = D.cumul, o = D.objectifs, tot = (k) => D.trim.reduce((s, t) => s + num(t[k]), 0);
+  const base = D.trim.reduce((s, t) => s + (t.base_points || 1750), 0);
+  return {
+    achat: o.obj_achat && c.achat >= o.obj_achat ? Math.max(0, c.achat * o.taux_achat - tot('prime_achat')) : 0,
+    points: o.obj_points ? Math.max(0, base * tauxPoints(c.points / o.obj_points) - tot('prime_points')) : 0
+  };
+}
+// Contrôle PRV du trimestre : points sans 25 € de marge récurrente mensuelle, et MRM Print (× 3 si le total est positif)
+function controlePrv(id) {
+  const l = D.affaires.filter((a) => TRI[a.mois] === id && num(a.signature) >= 1);
+  const print = (a) => String(a.metier).toUpperCase() === 'PRINT';
+  const mrm = (a) => num(a.marge_new) / (print(a) ? 1 : 3); // hors Print, la Marge NEW est saisie déjà × 3
+  const pts = l.filter((a) => a.points > 0), ko = pts.filter((a) => mrm(a) < 25);
+  return {total: pts.reduce((s, a) => s + a.points, 0), ko, koPts: ko.reduce((s, a) => s + a.points, 0),
+    print: Math.max(0, 3 * l.filter(print).reduce((s, a) => s + num(a.marge_new), 0))};
+}
+function controleCard(id) {
+  const c = controlePrv(id);
+  if (!c.ko.length && c.print < 0.5) return '';
+  return `<p class="sec">À vérifier avec le PRV</p><div class="card">
+    ${c.ko.length ? `<div class="need"><span class="ic todo">!</span><div><b>${fN.format(c.koPts)} pts sur ${fN.format(c.total)}</b> sans 25 € de marge récurrente par mois dans le Sheet<small>Le PRV l'exige pour valider les points. À contrôler dans Cristal/Kook, ou Marge NEW à compléter.</small>
+      <details style="margin-top:6px"><summary class="meta" style="cursor:pointer">Voir les ${c.ko.length} affaire${c.ko.length > 1 ? 's' : ''}</summary><div class="plist" style="margin-top:6px">${c.ko.map((a) => `<div class="row"><span>${esc(a.client)} <span class="meta" style="display:inline">· ${esc(a.mois.toLowerCase())}</span></span><b style="white-space:nowrap">${fN.format(a.points)} pts</b></div>`).join('')}</div></details></div></div>` : ''}
+    ${c.print >= 0.5 ? `<div class="need"><span class="ic todo">!</span><div>MRM Print : <b>+${fE.format(c.print)}</b> possible, non compté<small>Payée × 3 si le total New − Old Impression du trimestre est positif.</small></div></div>` : ''}
+  </div>`;
+}
 function primesTri(t, d) {
   d = d || {};
   const o = D.objectifs;
@@ -794,6 +821,7 @@ function renderTri() {
     </div><p class="note" style="margin:8px 0 0">${paieStatut(id) === 'payee' ? '✓ ' : '📅 '}${paieTxt(id)}</p></div>
     <p class="sec">${rel < 0 ? 'Bilan' : "Ce qu'il reste à faire"}</p>
     <div class="card">${bes.map((b) => `<div class="need"><span class="ic ${b.ok ? 'ok' : 'todo'}">${b.ok ? '✓' : '!'}</span><div>${b.h}<small>${b.s}</small></div></div>`).join('') || '<div class="empty">Rien à signaler.</div>'}</div>
+    ${controleCard(id)}
     <p class="sec">Les 3 mois</p>
     <div class="card">${mois.map((m) => { const r = moisRow(m); const p = r.obj_mt ? r.mt / r.obj_mt : 0; return lrow(`data-vers-mois="${esc(m)}"`, esc(m), `MTE ${fE.format(r.mt)} · <b class="${tone(p)}-t">${pct(p)}</b>`); }).join('')}</div>`;
 }
@@ -1185,8 +1213,8 @@ function gainPrimes(m, chk) {
   const av = primesTri(t), ap = primesTri(t, d);
   const bdc = bdcInfo(m), nb2 = bdc.nb + chk.filter((a) => a.mte >= 1000).length;
   const gainBdc = !bdc.prime && nb2 >= 5 ? bdc.montant : 0;
-  const nbNew = chk.filter((a) => String(a.nouveau).trim().toUpperCase() === 'OUI').length, gainNew = nbNew * 50;
-  return {d, t, av, ap, bdc, nb2, gainBdc, nbNew, gainNew, primes: ap.total - av.total + gainBdc + gainNew};
+  const nbNew = chk.filter((a) => String(a.nouveau).trim().toUpperCase() === 'OUI').length, tarifNew = MOIS.indexOf(m) >= MOIS.indexOf('Novembre') ? 75 : 50, gainNew = nbNew * tarifNew;
+  return {d, t, av, ap, bdc, nb2, gainBdc, nbNew, tarifNew, gainNew, primes: ap.total - av.total + gainBdc + gainNew};
 }
 function renderSimRes() {
   const box = $('sim-res');
@@ -1194,7 +1222,7 @@ function renderSimRes() {
   const chk = D.affaires.filter((a) => a.mois === S.moisPrev && a.statut === 'En cours' && S.sim.has(a.id));
   if (!chk.length) { box.innerHTML = '<div class="empty" style="padding:8px 0">Coche une ou plusieurs affaires pour voir l\'impact.</div>'; return; }
   const mr = moisRow(S.moisPrev);
-  const {d, t, av, ap, bdc, nb2, gainBdc, nbNew, gainNew, primes} = gainPrimes(S.moisPrev, chk);
+  const {d, t, av, ap, bdc, nb2, gainBdc, nbNew, tarifNew, gainNew, primes} = gainPrimes(S.moisPrev, chk);
   const gain = primes + d.com;
   const T = esc(t.trimestre || ''), nbMrm = chk.filter((a) => String(a.metier).toUpperCase() !== 'PRINT' && num(a.mrm_base)).length;
   const tx = (v) => String(Math.round(v * 1000) / 10).replace('.', ',') + ' %';
@@ -1208,7 +1236,7 @@ function renderSimRes() {
     [`Prime points ${T}`, ap.pp - av.pp, `${pct(av.p_points)} → ${pct(ap.p_points)} de l'objectif${ap.p_points < 0.8 ? ', démarre à 80 %' : av.p_points >= 1.5 ? ', maximum déjà atteint' : ''}`],
     [`Prime MRM ${T}`, ap.pr - av.pr, nbMrm ? `${nbMrm} affaire${nbMrm > 1 ? 's' : ''} hors Print` : 'Aucune MRM hors Print dans les affaires cochées'],
     ['Prime BDC', gainBdc, bdc.prime ? 'Déjà gagnée ce mois-ci' : `${Math.min(nb2, 5)}/5 affaires à 1 000 € de MTE ou plus`],
-    ['Prime nouveau métier', gainNew, nbNew ? `${nbNew} affaire${nbNew > 1 ? 's' : ''} × 50 €` : 'Aucune affaire « Nouveau métier » cochée']
+    ['Prime nouveau métier', gainNew, nbNew ? `${nbNew} affaire${nbNew > 1 ? 's' : ''} × ${tarifNew} €` : 'Aucune affaire « Nouveau métier » cochée']
   ].map((x) => [x[0], Math.abs(x[1]) < 0.5 ? 0 : x[1], x[2]]).sort((a, b) => !a[1] - !b[1]);
   const pM = (v) => (mr.obj_mt ? pct(v / mr.obj_mt) : '—');
   box.innerHTML = `
@@ -1357,6 +1385,12 @@ function renderPrimes() {
       <p class="note" style="margin:4px 0 8px">Primes MTE, achat, points et MRM, payées sur le salaire de fin du mois qui suit le trimestre.</p>
       <div class="plist">${ORDRE_T.map((id) => { const t = D.trim.find((x) => x.trimestre === id) || {}, st = paieStatut(id); return `<div class="row"><span><b>${id}</b> <span class="meta" style="display:inline">· ${PER_T[id]}</span><br><small style="color:${st === 'payee' ? 'var(--ok-t)' : st === 'ce-mois' ? 'var(--warn-t)' : 'var(--ink3)'}">${st === 'payee' ? '✓ Payée' : st === 'ce-mois' ? 'Payée ce mois-ci' : 'À venir'} · fin ${PAIE_T[id].toLowerCase()}${id === 'T4' ? ' (exercice suivant)' : ''}</small></span><b>${fE.format(t.primes || 0)}</b></div>`; }).join('')}</div>
     </div>
+    ${(() => { const x = rattrapages(); return `<div class="card">
+      <h2 class="h2">Rattrapages de fin d'année</h2>
+      <p class="note" style="margin:4px 0 8px">Estimation à ce jour, si l'année s'arrêtait là. Non comptée dans tes totaux.</p>
+      <div class="plist"><div class="row"><span>Achat <span class="meta" style="display:inline">· ${pct(D.cumul.pct_achat)} de l'objectif annuel</span></span><b>${fE.format(x.achat)}</b></div>
+      <div class="row"><span>Points <span class="meta" style="display:inline">· ${pct(D.cumul.pct_points)} de l'objectif annuel</span></span><b>${fE.format(x.points)}</b></div></div>
+    </div>`; })()}
     ${paieCard()}
     <div class="card">
       <h2 class="h2">Variable par mois</h2>
@@ -1373,7 +1407,7 @@ function renderPrimes() {
         <div class="row"><span>Prime MTE</span><span>${fleche(av.pm, ap.pm, fE.format)}</span></div>
         <div class="row"><span>Prime achat</span><span>${fleche(av.pa, ap.pa, fE.format)}</span></div>
         <div class="row"><span>Prime points</span><span>${fleche(av.pp, ap.pp, fE.format)}</span></div>
-        <div class="row"><span>Prime MRM (MRM + delta CA ×1,5)</span><span>${fleche(av.pr, ap.pr, fE.format)}</span></div>
+        <div class="row"><span>Prime MRM</span><span>${fleche(av.pr, ap.pr, fE.format)}</span></div>
         <div class="row"><span>Commission finale en plus</span><b class="up">+${fE.format(dq.com)}</b></div>
       </div>
     </div>
@@ -1568,7 +1602,6 @@ const FORM = [
   ['Le dossier', [['A', 'Client', 'text', null, true], ['D', 'N° de projet', 'text'], ['E', 'Métier', 'sel', ['PRINT', 'Informatique', 'Solution', 'Audiovisuel', 'Télécom']], ['F', 'Client / Prospect', 'sel', ['Client', 'Prospect']], ['G', 'Lead GRC', 'sel', ['Non', 'Oui']], ['C', 'Nouveau métier', 'sel', ['NON', 'OUI']], ['H', 'Type produit (points)', 'sel', PRODUITS], ['R', 'Quantité', 'num']]],
   ['Statut', [['B', '% signature', 'pct'], ['T', 'Dossier administré', 'sel', ['Oui', 'Non']], ['Y', 'Affaire perdue ?', 'sel', ['Non', 'Oui']]]],
   ['Montants', [['J', 'Achat (€)', 'num'], ['K', 'CA hard (€)', 'num'], ['L', 'Marge hard nette (€)', 'num'], ['M', 'MTE (€)', 'num'], ['N', 'Marge NEW / MRM (€)', 'num'], ['O', 'Commission de base (€)', 'num'], ['S', 'Points Challenge National', 'num']]],
-  ['Prime MRM', [['V', 'Base prime MRM', 'sel', ['MRM', 'Delta CA x1,5']], ['W', 'Delta CA New − Old (€)', 'num']]],
   ['Commentaire', [['U', 'Commentaire', 'area']]]
 ];
 S.ed = {mode: 'edit', mois: '', id: ''};
@@ -1599,7 +1632,7 @@ function renderSaisie() {
   const form = (S.ed.mode === 'new' || a) ? `<div class="card form" data-ed-form>
       ${FORM.map(([g, fs]) => `<p class="grp">${g}</p><div class="fgrid">${fs.map(field).join('')}</div>`).join('')}
       <button class="btn" data-ed-save style="margin-top:18px">${S.ed.mode === 'new' ? 'Ajouter au Sheet' : 'Enregistrer les modifications'}</button>
-      <p class="note" style="margin:10px 0 0">Les colonnes calculées (statut, commission finale, points, base MRM) se mettent à jour seules dans le Sheet.</p>
+      <p class="note" style="margin:10px 0 0">Les colonnes calculées (statut, commission finale, points) se mettent à jour seules dans le Sheet.</p>
     </div>${a ? `<div class="card form">
       <p class="grp" style="margin-top:0">Décaler le dossier</p>
       <p class="note" style="margin:0 0 10px">Je le recopie dans le mois choisi avec les mêmes chiffres, et je retire la ligne de ${esc(a.mois.toLowerCase())} (commentaire « Décalée de … » sur la nouvelle ligne).</p>
@@ -1714,9 +1747,6 @@ function openFiche(id) {
     ${kv('Marge hard nette', vEur(a.marge_hard))}
     ${kv('Marge NEW (MRM)', vEur(a.marge_new))}
     ${kv('Commission de base (avant part GRC)', fE.format(a.commission_base))}
-    ${kv('Base prime MRM', a.mrm_choix)}
-    ${kv('Delta CA (New − Old)', vEur(a.delta))}
-    ${kv('Base MRM retenue', vEur(a.mrm_base))}
     ${kv('Commentaire', a.commentaire)}
     <button class="btn" style="margin-top:14px" data-modifier="${esc(a.id)}">✏️ Modifier ce dossier</button>
     <button class="more" style="margin-top:14px" data-client="${esc(cle(a.client))}">Toutes les affaires de ${esc(a.client)} ›</button>
