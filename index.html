@@ -669,14 +669,6 @@ function rattrapages() {
     points: o.obj_points ? Math.max(0, base * tauxPoints(c.points / o.obj_points) - tot('prime_points')) : 0
   };
 }
-// MRM Print du trimestre (PRV art. 6.6) : × 3 si le total est positif. Affichée à titre indicatif, hors totaux.
-function mrmPrint(id) {
-  return Math.max(0, 3 * D.affaires.filter((a) => TRI[a.mois] === id && num(a.signature) >= 1 && String(a.metier).toUpperCase() === 'PRINT').reduce((s, a) => s + num(a.marge_new), 0));
-}
-function controleCard(id) {
-  const v = mrmPrint(id);
-  return v < 0.5 ? '' : `<p class="sec">À vérifier avec le PRV</p><div class="card"><div class="need"><span class="ic todo">!</span><div>MRM Print : <b>+${fE.format(v)}</b> possible, non compté<small>Payée × 3 si le total New − Old Impression du trimestre est positif.</small></div></div></div>`;
-}
 function primesTri(t, d) {
   d = d || {};
   const o = D.objectifs;
@@ -811,7 +803,6 @@ function renderTri() {
     </div><p class="note" style="margin:8px 0 0">${paieStatut(id) === 'payee' ? '✓ ' : '📅 '}${paieTxt(id)}</p></div>
     <p class="sec">${rel < 0 ? 'Bilan' : "Ce qu'il reste à faire"}</p>
     <div class="card">${bes.map((b) => `<div class="need"><span class="ic ${b.ok ? 'ok' : 'todo'}">${b.ok ? '✓' : '!'}</span><div>${b.h}<small>${b.s}</small></div></div>`).join('') || '<div class="empty">Rien à signaler.</div>'}</div>
-    ${controleCard(id)}
     <p class="sec">Les 3 mois</p>
     <div class="card">${mois.map((m) => { const r = moisRow(m); const p = r.obj_mt ? r.mt / r.obj_mt : 0; return lrow(`data-vers-mois="${esc(m)}"`, esc(m), `MTE ${fE.format(r.mt)} · <b class="${tone(p)}-t">${pct(p)}</b>`); }).join('')}</div>`;
 }
